@@ -1,0 +1,852 @@
+/* ==========================================================================
+   GESTURE SYNTH (YOLO + MediaPipe Edition)
+   Replikasi visual & tata letak presisi dari gesture-synth-weld.vercel.app
+   ========================================================================== */
+
+:root {
+  --bg-stage: #111111;
+  --bg-deep: #050505;
+  --surface: #1a1a1a;
+  --surface-alt: #171717;
+  --accent: #e8a13d;
+  --accent-hover: #ffbf5c;
+  --accent-soft: rgba(232, 161, 61, 0.18);
+  --accent-glow: rgba(232, 161, 61, 0.6);
+  --border-warm: #3a3428;
+  --border-song: #704c1f;
+  --text-main: #f3eee6;
+  --text-light: #dddddd;
+  --text-muted: #aaaaaa;
+  --text-dim: #777777;
+  --ok-green: #4adc84;
+  --err-red: #ff443c;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg-stage);
+  color: var(--text-main);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* ==========================================================================
+   STAGE & VIDEO / CANVAS LAYERS
+   ========================================================================== */
+#stage {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--bg-stage);
+}
+
+#videoFeed {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 1;
+  transition: filter 0.35s ease;
+}
+
+#videoFeed.dimmed {
+  filter: grayscale(1) brightness(0.55);
+}
+
+#overlayCanvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* ==========================================================================
+   TOP-LEFT CONTROL STACK
+   ========================================================================== */
+.top-left-stack {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.ctrl-btn,
+.ctrl-select {
+  height: 30px;
+  padding: 0 10px;
+  background: var(--surface);
+  color: var(--accent);
+  border: 1px solid var(--border-warm);
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.ctrl-btn:hover,
+.ctrl-select:hover {
+  border-color: var(--accent);
+  background: #23201b;
+}
+
+.ctrl-select {
+  min-width: 72px;
+}
+
+#toneSelect {
+  min-width: 138px;
+}
+
+.yolo-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.yolo-pill {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 11px;
+  border-radius: 5px;
+  background: rgba(20, 20, 20, 0.82);
+  color: #4adc84;
+  border: 1px solid rgba(74, 220, 132, 0.35);
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.yolo-pill.off {
+  color: var(--text-dim);
+  border-color: var(--border-warm);
+}
+
+.fps-badge {
+  font-size: 10px;
+  color: var(--text-muted);
+  background: rgba(17, 17, 17, 0.72);
+  padding: 3px 6px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* ==========================================================================
+   LEFT & RIGHT GESTURE GUIDE PANELS
+   ========================================================================== */
+.gesture-guide-panel {
+  position: fixed;
+  top: 186px;
+  width: 98px;
+  z-index: 7;
+  padding: 10px 8px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(20, 20, 20, 0.85), rgba(20, 20, 20, 0.55));
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(8px);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+#leftGuidePanel {
+  left: 12px;
+}
+
+#rightGuidePanel {
+  right: 12px;
+}
+
+body.one-handed #rightGuidePanel {
+  display: none;
+}
+
+.guide-title {
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+  text-align: center;
+  margin-bottom: 4px;
+}
+
+.guide-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 6px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--text-light);
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.guide-row.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px rgba(232, 161, 61, 0.45);
+}
+
+.guide-row .note-label {
+  font-weight: 700;
+  min-width: 24px;
+}
+
+.guide-row .qual-label {
+  font-size: 10px;
+  text-align: right;
+  color: var(--text-muted);
+}
+
+.guide-row.active .qual-label {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.hand-emoji {
+  font-size: 18px;
+  line-height: 1;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6));
+}
+
+.guide-divider {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.1);
+  margin: 6px 0 4px;
+}
+
+.tilt-row,
+.octave-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.tilt-chip,
+.octave-chip {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 2px;
+  border-radius: 6px;
+  font-size: 10px;
+  color: var(--text-dim);
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.tilt-chip.active,
+.octave-chip.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px rgba(232, 161, 61, 0.45);
+}
+
+/* ==========================================================================
+   TOP-RIGHT VOLUME METER (8 STACKED HORIZONTAL BARS)
+   ========================================================================== */
+#volumeMeter {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+#volumeBars {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 3px;
+}
+
+.vol-bar {
+  width: 70px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--border-warm);
+  transition: background 0.08s ease, box-shadow 0.08s ease;
+}
+
+.vol-bar.lit {
+  background: var(--accent);
+  box-shadow: 0 0 8px rgba(232, 161, 61, 0.45);
+}
+
+#oneHandFixedInfo {
+  display: none;
+  font-size: 11px;
+  color: var(--text-muted);
+  background: rgba(20, 20, 20, 0.78);
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border-warm);
+}
+
+body.one-handed #volumeBars {
+  display: none;
+}
+
+body.one-handed #oneHandFixedInfo {
+  display: block;
+}
+
+/* ==========================================================================
+   BOTTOM-CENTER CHORD & QUALITY DISPLAY
+   ========================================================================== */
+#chordReadout {
+  position: fixed;
+  left: 50%;
+  bottom: 52px;
+  transform: translateX(-50%);
+  z-index: 7;
+  text-align: center;
+  pointer-events: none;
+}
+
+#chordDisplay {
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 1.05;
+  color: var(--accent);
+  text-shadow: 0 0 22px var(--accent-glow);
+  min-width: 110px;
+}
+
+#qualityDisplay {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--accent);
+  opacity: 0.9;
+  letter-spacing: 0.06em;
+}
+
+/* ==========================================================================
+   BOTTOM CORNERS (HELP BUTTON & CREDIT)
+   ========================================================================== */
+#helpButton {
+  position: fixed;
+  bottom: 16px;
+  left: 16px;
+  z-index: 9;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: linear-gradient(135deg, rgba(20, 20, 20, 0.85), rgba(20, 20, 20, 0.55));
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 18px;
+  font-weight: 700;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+#helpButton:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.creator-credit {
+  position: fixed;
+  bottom: 18px;
+  right: 18px;
+  z-index: 7;
+  text-align: right;
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.58);
+  line-height: 1.35;
+}
+
+.creator-credit strong {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* ==========================================================================
+   LANDING OVERLAY (#startOverlay)
+   ========================================================================== */
+#startOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: rgba(0, 0, 0, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.start-card {
+  width: min(520px, 100%);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.eyebrow {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--accent);
+}
+
+.start-card h1 {
+  font-size: clamp(32px, 6vw, 50px);
+  font-weight: 700;
+  line-height: 1.08;
+  color: #ffffff;
+}
+
+.start-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.btn-primary,
+.btn-secondary {
+  min-width: 150px;
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.btn-primary {
+  background: var(--accent);
+  color: #111111;
+  border: 1px solid var(--accent);
+}
+
+.btn-primary:hover {
+  background: var(--accent-hover);
+  transform: translateY(-1px);
+}
+
+.btn-secondary {
+  background: var(--surface);
+  color: var(--text-light);
+  border: 1px solid #555555;
+}
+
+.btn-secondary:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.camera-note {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+/* ==========================================================================
+   QUICK TUTORIAL OVERLAY (#tutorialOverlay)
+   ========================================================================== */
+#tutorialOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  background: rgba(0, 0, 0, 0.32);
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 24px 16px 32px;
+}
+
+.tutorial-card {
+  pointer-events: auto;
+  width: min(480px, 92vw);
+  padding: 18px 22px;
+  border-radius: 12px;
+  background: rgba(18, 18, 18, 0.90);
+  border: 1px solid var(--border-song);
+  text-align: center;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.6);
+}
+
+.tutorial-step-label {
+  font-size: 11px;
+  color: var(--accent);
+  letter-spacing: 0.14em;
+  margin-bottom: 6px;
+}
+
+.tutorial-prompt {
+  font-size: 22px;
+  font-weight: 700;
+  color: #ffffff;
+  margin-bottom: 6px;
+}
+
+.tutorial-hint {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-bottom: 12px;
+}
+
+.tutorial-progress-track {
+  width: 100%;
+  height: 6px;
+  background: #2b2620;
+  border-radius: 4px;
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+
+.tutorial-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--ok-green);
+  transition: width 0.08s linear;
+}
+
+.tutorial-card.matched {
+  border-color: var(--ok-green);
+  box-shadow: 0 0 28px rgba(74, 220, 132, 0.45);
+}
+
+/* ==========================================================================
+   HELP & QUICK CONTROLS MODAL (#helpModal)
+   ========================================================================== */
+#helpModal {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: rgba(0, 0, 0, 0.75);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.help-content {
+  position: relative;
+  width: min(520px, 94vw);
+  max-height: 85vh;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.help-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.help-close:hover {
+  color: var(--accent);
+}
+
+.help-section h3 {
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  color: var(--accent);
+  margin-bottom: 10px;
+  text-transform: uppercase;
+}
+
+.help-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+  font-size: 13px;
+  color: var(--text-light);
+}
+
+.segmented {
+  display: inline-flex;
+  background: #111111;
+  border: 1px solid var(--border-warm);
+  border-radius: 8px;
+  padding: 3px;
+  gap: 3px;
+}
+
+.seg-btn {
+  padding: 6px 12px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.seg-btn.active {
+  background: var(--accent);
+  color: #111111;
+  font-weight: 700;
+}
+
+.help-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.55;
+}
+
+.help-columns strong {
+  color: var(--text-main);
+  display: block;
+  margin-bottom: 4px;
+}
+
+/* ==========================================================================
+   GUIDED SONGS SELECTOR (#guidedSongsOverlay)
+   ========================================================================== */
+#guidedSongsOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 22;
+  background: rgba(5, 5, 5, 0.94);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.songs-card {
+  width: min(460px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  text-align: center;
+}
+
+.song-item-btn {
+  width: 100%;
+  padding: 16px 18px;
+  border-radius: 10px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border-song);
+  color: var(--text-main);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.song-item-btn:hover {
+  border-color: var(--accent);
+  background: #221d16;
+}
+
+.song-item-meta {
+  font-size: 11px;
+  color: var(--accent);
+}
+
+/* ==========================================================================
+   SONG TUTORIAL WORKSPACE (#songTutorialView)
+   ========================================================================== */
+#songTutorialView {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 14px 124px 16px 190px;
+}
+
+#tutorialPhraseLayer {
+  pointer-events: auto;
+  max-height: 36vh;
+  overflow-y: auto;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(5, 5, 5, 0.80) 0%, rgba(5, 5, 5, 0.25) 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.phrase-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(232, 161, 61, 0.16);
+}
+
+.phrase-item {
+  cursor: pointer;
+  opacity: 0.45;
+  transition: opacity 0.15s ease;
+}
+
+.phrase-item.active {
+  opacity: 1;
+}
+
+.phrase-chord {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent);
+  margin-bottom: 4px;
+}
+
+.phrase-lyric {
+  font-size: 20px;
+  color: #ffffff;
+}
+
+#tutorialChordCue {
+  align-self: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 26px;
+  padding: 18px 34px;
+  border-radius: 14px;
+  background: rgba(18, 18, 18, 0.80);
+  border: 1px solid var(--border-song);
+  backdrop-filter: blur(8px);
+}
+
+.cue-hand-box {
+  width: 82px;
+  height: 82px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 46px;
+  transition: box-shadow 0.15s ease, background 0.15s ease;
+}
+
+.cue-hand-box.ok {
+  background: radial-gradient(circle, rgba(74, 220, 132, 0.55) 0%, rgba(74, 220, 132, 0) 72%);
+}
+
+.cue-hand-box.wrong {
+  background: radial-gradient(circle, rgba(255, 68, 60, 0.55) 0%, rgba(255, 68, 60, 0) 72%);
+}
+
+.cue-center {
+  text-align: center;
+  min-width: 72px;
+}
+
+.cue-chord {
+  font-size: 34px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.cue-quality {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+#tutorialTransport {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(20, 20, 20, 0.90);
+  border: 1px solid var(--border-song);
+  backdrop-filter: blur(8px);
+}
+
+.transport-play-btn {
+  width: 40px;
+  height: 36px;
+  border-radius: 8px;
+  border: none;
+  background: var(--accent);
+  color: #111111;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.bpm-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+#tutorialTempoInput {
+  width: 58px;
+  height: 32px;
+  text-align: center;
+  background: #111111;
+  color: var(--accent);
+  border: 1px solid var(--border-song);
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.transport-title {
+  font-size: 13px;
+  color: var(--text-light);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

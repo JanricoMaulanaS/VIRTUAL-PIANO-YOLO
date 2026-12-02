@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gesture Synth — YOLO + Hand Gesture Virtual Piano</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div id="stage">
+    <!-- Live Mirrored Webcam Feed dari Python OpenCV + YOLO -->
+    <img id="videoFeed" class="dimmed" src="/video_feed" alt="Live Webcam Feed" />
+
+    <!-- Overlay Canvas: 21 Hand Landmarks + Symmetrical Dual Sine-Wave Visualizer -->
+    <canvas id="overlayCanvas"></canvas>
+
+    <!-- Top-Left Control Stack -->
+    <div class="top-left-stack">
+      <button id="songTutorialToggleButton" class="ctrl-btn">✨ Guided Songs ✨</button>
+
+      <select id="keySelect" class="ctrl-select" aria-label="Musical Key">
+        <option value="A" selected>A</option>
+        <option value="A#">A#/Bb</option>
+        <option value="B">B</option>
+        <option value="C">C</option>
+        <option value="C#">C#/Db</option>
+        <option value="D">D</option>
+        <option value="D#">D#/Eb</option>
+        <option value="E">E</option>
+        <option value="F">F</option>
+        <option value="F#">F#/Gb</option>
+        <option value="G">G</option>
+        <option value="G#">G#/Ab</option>
+      </select>
+
+      <select id="toneSelect" class="ctrl-select" aria-label="Synth Tone">
+        <option value="triangle" selected>Warm Synth</option>
+        <option value="sawtooth">Bright Synth</option>
+        <option value="square">Retro Synth</option>
+        <option value="dreamy">Dreamy ✨</option>
+        <option value="piano">Grand Piano 🎹</option>
+      </select>
+
+      <button id="guideToggle" class="ctrl-btn">Close Guide</button>
+
+      <div class="yolo-row">
+        <button id="yoloToggleBtn" class="yolo-pill" title="Aktifkan/Nonaktifkan YOLO Bounding Box (Shortcut: Y)">
+          YOLO: ON
+        </button>
+        <span id="fpsBadge" class="fps-badge">-- FPS</span>
+      </div>
+    </div>
+
+    <!-- Left Hand Guide Panel (Scale Degrees 7 -> 1 + Minor/Major Tilt) -->
+    <aside id="leftGuidePanel" class="gesture-guide-panel">
+      <div class="guide-title">LEFT HAND</div>
+      <div id="leftGuideRows"></div>
+      <div class="guide-divider"></div>
+      <div class="tilt-row">
+        <div id="tiltMinorChip" class="tilt-chip">
+          <span>↖️</span>
+          <span>Minor</span>
+        </div>
+        <div id="tiltMajorChip" class="tilt-chip active">
+          <span>↗️</span>
+          <span>Major</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Right Hand Guide Panel (Chord Voicings 1..4 + Octave Low/High) -->
+    <aside id="rightGuidePanel" class="gesture-guide-panel">
+      <div class="guide-title">RIGHT HAND</div>
+      <div id="rightGuideRows">
+        <div class="guide-row" data-qual="1">
+          <span class="hand-emoji">☝️</span>
+          <span class="qual-label" id="qualLabel1">Root</span>
+        </div>
+        <div class="guide-row" data-qual="2">
+          <span class="hand-emoji">✌️</span>
+          <span class="qual-label" id="qualLabel2">1st</span>
+        </div>
+        <div class="guide-row" data-qual="3">
+          <span class="hand-emoji">🤟</span>
+          <span class="qual-label" id="qualLabel3">Maj 7</span>
+        </div>
+        <div class="guide-row" data-qual="4">
+          <span class="hand-emoji">🖖</span>
+          <span class="qual-label" id="qualLabel4">Dom 7</span>
+        </div>
+      </div>
+      <div class="guide-divider"></div>
+      <div class="guide-title">OCTAVE</div>
+      <div class="octave-row">
+        <div id="octaveLowChip" class="octave-chip active">
+          <span class="hand-emoji">🤙</span>
+          <span>Low</span>
+        </div>
+        <div id="octaveHighChip" class="octave-chip">
+          <span class="hand-emoji">☝️</span>
+          <span>High</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Top-Right 8-Bar Volume Meter -->
+    <div id="volumeMeter">
+      <div id="volumeBars">
+        <div class="vol-bar"></div>
+        <div class="vol-bar"></div>
+        <div class="vol-bar"></div>
+        <div class="vol-bar"></div>
+        <div class="vol-bar"></div>
+        <div class="vol-bar"></div>
+        <div class="vol-bar"></div>
+        <div class="vol-bar"></div>
+      </div>
+      <div id="oneHandFixedInfo">One-Handed Mode · Fixed Vol</div>
+    </div>
+
+    <!-- Bottom-Center Chord & Roman Quality Readout -->
+    <div id="chordReadout">
+      <div id="chordDisplay">--</div>
+      <div id="qualityDisplay">&nbsp;</div>
+    </div>
+
+    <!-- Bottom-Left Help Button -->
+    <button id="helpButton" aria-label="Help & Quick Controls">?</button>
+
+    <!-- Bottom-Right Credit -->
+    <div class="creator-credit">
+      powered by<br />
+      <strong>YOLO + MediaPipe</strong>
+    </div>
+
+    <!-- ====================================================================
+         LANDING OVERLAY (#startOverlay)
+         ==================================================================== -->
+    <div id="startOverlay">
+      <div class="start-card">
+        <div class="eyebrow">GESTURE SYNTH · YOLO EDITION</div>
+        <h1>make music with your hands 🙌</h1>
+        <div class="start-actions">
+          <button id="btnStartTutorial" class="btn-secondary">📖 tutorial</button>
+          <button id="btnPlayNow" class="btn-primary">🤘 play now</button>
+          <button id="btnStartSongs" class="btn-secondary">🎵 songs</button>
+        </div>
+        <p class="camera-note">Webcam real-time aktif via Python (YOLO + MediaPipe Hands).</p>
+      </div>
+    </div>
+
+    <!-- ====================================================================
+         INTERACTIVE QUICK TUTORIAL OVERLAY (5 STEPS)
+         ==================================================================== -->
+    <div id="tutorialOverlay" class="hidden">
+      <div id="tutorialCard" class="tutorial-card">
+        <div id="tutorialStepLabel" class="tutorial-step-label">TUTORIAL · STEP 1 / 5</div>
+        <div id="tutorialPrompt" class="tutorial-prompt">Play A major</div>
+        <div id="tutorialHint" class="tutorial-hint">Tangan Kiri: 1 jari, miring ke dalam (Major)</div>
+        <div class="tutorial-progress-track">
+          <div id="tutorialProgressFill" class="tutorial-progress-fill"></div>
+        </div>
+        <button id="btnSkipTutorial" class="ctrl-btn">Skip Tutorial</button>
+      </div>
+    </div>
+
+    <!-- ====================================================================
+         HELP & QUICK CONTROLS MODAL (#helpModal)
+         ==================================================================== -->
+    <div id="helpModal" class="hidden">
+      <div class="help-content">
+        <button id="closeHelp" class="help-close">✕</button>
+
+        <div class="help-section">
+          <h3>Quick Controls</h3>
+          <div class="help-row">
+            <span>Playing Mode</span>
+            <div class="segmented" id="modeSegmented">
+              <button class="seg-btn active" data-mode="two-handed">Two-Handed</button>
+              <button class="seg-btn" data-mode="one-handed">Left Hand</button>
+            </div>
+          </div>
+          <div class="help-row">
+            <span>Pitch Shift (Left Hand Height)</span>
+            <div class="segmented">
+              <button id="btnPitchLower" class="seg-btn">Lower (-1)</button>
+              <button id="btnPitchRaise" class="seg-btn">Raise (+1)</button>
+            </div>
+          </div>
+          <div class="help-row">
+            <span>YOLO Bounding Box Overlay</span>
+            <button id="btnHelpYolo" class="ctrl-btn">Toggle YOLO (Y)</button>
+          </div>
+          <div class="help-row">
+            <span>Guided Practice</span>
+            <button id="btnHelpGuidedSongs" class="ctrl-btn">✨ Open Guided Songs</button>
+          </div>
+        </div>
+
+        <div class="help-section">
+          <h3>Gesture Reference</h3>
+          <div class="help-columns">
+            <div>
+              <strong>Left Hand (Root &amp; Scale)</strong>
+              • 1–5 jari: Degree I–V<br />
+              • Telunjuk + Kelingking: VI<br />
+              • Telunjuk + Kelingking + Ibu jari: VII<br />
+              • Miring ke dalam (↗️): Major<br />
+              • Miring ke luar (↖️): Minor
+            </div>
+            <div>
+              <strong>Right Hand (Voicing &amp; FX)</strong>
+              • 1 jari: Root Position<br />
+              • 2 jari: 1st Inversion<br />
+              • 3 jari: Maj 7 / Min 7<br />
+              • 4 jari: Dom 7 / Dim 7<br />
+              • Ibu jari keluar = Low, masuk = High<br />
+              • Tinggi tangan = Volume, miring = Filter
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====================================================================
+         GUIDED SONGS SELECTOR (#guidedSongsOverlay)
+         ==================================================================== -->
+    <div id="guidedSongsOverlay" class="hidden">
+      <div class="songs-card">
+        <div class="eyebrow">GESTURE SYNTH / GUIDED SONGS</div>
+        <h2 style="font-size: 26px; color: #fff;">Choose a Song</h2>
+
+        <button class="song-item-btn" data-song="twinkle">
+          <div>
+            <div style="font-size: 16px; font-weight: 700;">Twinkle, Twinkle, Little Star</div>
+            <div class="song-item-meta">Key of A · 120 BPM · Beginner</div>
+          </div>
+          <span style="color: var(--accent); font-size: 18px;">▶</span>
+        </button>
+
+        <button class="song-item-btn" data-song="amazing">
+          <div>
+            <div style="font-size: 16px; font-weight: 700;">Amazing Grace</div>
+            <div class="song-item-meta">Key of G · 96 BPM · Classic</div>
+          </div>
+          <span style="color: var(--accent); font-size: 18px;">▶</span>
+        </button>
+
+        <button id="btnBackToSynth" class="btn-secondary" style="align-self: center; margin-top: 8px;">
+          Back to Synth
+        </button>
+      </div>
+    </div>
+
+    <!-- ====================================================================
+         SONG TUTORIAL WORKSPACE (#songTutorialView)
+         ==================================================================== -->
+    <div id="songTutorialView" class="hidden">
+      <div id="tutorialPhraseLayer"></div>
+
+      <div id="tutorialChordCue">
+        <div id="cueLeftBox" class="cue-hand-box">☝️</div>
+        <div class="cue-center">
+          <div id="cueChordName" class="cue-chord">A</div>
+          <div id="cueQualityName" class="cue-quality">Root</div>
+        </div>
+        <div id="cueRightBox" class="cue-hand-box">☝️</div>
+      </div>
+
+      <div id="tutorialTransport">
+        <div class="segmented" id="tutorialModeToggle">
+          <button class="seg-btn active" data-tmode="mypace">My Pace</button>
+          <button class="seg-btn" data-tmode="autoplay">Auto-play</button>
+        </div>
+
+        <button id="tutorialPlayPauseButton" class="transport-play-btn" title="Play / Pause">▶</button>
+
+        <div class="bpm-wrap">
+          <span>BPM</span>
+          <input id="tutorialTempoInput" type="number" min="40" max="200" value="120" />
+        </div>
+
+        <div id="transportSongTitle" class="transport-title">Twinkle, Twinkle, Little Star</div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+# Python & Virtual Environment
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# Video rekaman mentah & hasil render (ukuran besar, tidak masuk Git)
+video_raw/
+video_editor/
+*.mp4
+*.mkv
+*.mov
+
+# Bobot YOLO opsional yang diunduh otomatis
+yolov8n.pt
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
